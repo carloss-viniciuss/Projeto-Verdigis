@@ -1,5 +1,6 @@
 {% extends "forum/base.html" %}
 {% load static %}
+{% load relatos %}
 
 {% comment %}
   Central de avaliações (view dashboard_social_verdigis). Exige login. Método: GET.
@@ -8,6 +9,10 @@
   Contexto: relatos (já filtrados, mais recentes primeiro), temas (lista de dicts com codigo, nome e total),
   tema_atual (código ou vazio), tema_atual_nome e sentimento_atual.
   Cada relato leva para {% url 'dashboard:detalhe_relato' 0 %} (com o id do relato).
+  Só a empresa da requisição; relatos ocultos ficam fora (aba ?aba=ocultos, só para quem modera).
+  moderador (bool) e total_ocultos. O nome do autor vem sempre de {% nome_exibido relato %}.
+  resumo_avaliacoes: lista de {codigo, nome, positivo, neutro, negativo, total}; o primeiro item
+  é o total geral e os outros são os temas. Vira os gráficos de pizza (Chart.js, em static/js/graficos.js).
 {% endcomment %}
 
 {% block title %}Central de Avaliações - Verdigis{% endblock %}
@@ -17,14 +22,50 @@
 
 {% block content %}
   <div class="moldura-vidro">
+    <section class="av-resumo" aria-labelledby="av-resumo-titulo">
+      <div class="av-topo">
+        <a class="av-voltar" href="{% url 'dashboard:dashboard' %}" aria-label="Voltar para o dashboard">
+          <img class="av-voltar__icone" src="{% static 'img/icone-seta.svg' %}" alt="">
+        </a>
+      </div>
+      <h2 id="av-resumo-titulo">Resumo das avaliações</h2>
+      <div class="av-resumo__legenda" aria-hidden="true">
+        <span class="av-resumo__cor av-resumo__cor--positivo">Positivas</span>
+        <span class="av-resumo__cor av-resumo__cor--neutro">Neutras</span>
+        <span class="av-resumo__cor av-resumo__cor--negativo">Negativas</span>
+      </div>
+
+      <div class="av-resumo__grade">
+        {% for item in resumo_avaliacoes %}
+          <div class="av-pizza{% if forloop.first %} av-pizza--geral{% endif %}">
+            <h3>{{ item.nome }}</h3>
+            {% if item.total %}
+              <div class="av-pizza__grafico">
+                <canvas data-pizza="{{ forloop.counter0 }}" role="img"
+                        aria-label="{{ item.nome }}: {{ item.positivo }} positivas, {{ item.neutro }} neutras e {{ item.negativo }} negativas"></canvas>
+              </div>
+            {% else %}
+              <p class="av-pizza__vazio">Nenhuma avaliação ainda</p>
+            {% endif %}
+            <p class="av-pizza__numeros">
+              {{ item.positivo }} positiva{{ item.positivo|pluralize }} ·
+              {{ item.neutro }} neutra{{ item.neutro|pluralize }} ·
+              {{ item.negativo }} negativa{{ item.negativo|pluralize }}
+            </p>
+          </div>
+        {% endfor %}
+      </div>
+      {{ resumo_avaliacoes|json_script:"dados-resumo-avaliacoes" }}
+    </section>
+  </div>
+
+  <div class="moldura-vidro">
   <section class="dash-corpo av-corpo">
-    <div class="av-topo">
-      <a class="av-voltar" href="{% url 'dashboard:dashboard' %}" aria-label="Voltar para o dashboard">
-        <img class="av-voltar__icone" src="{% static 'img/icone-seta.svg' %}" alt="">
-      </a>
-    </div>
     <!-- Coluna dos temas (com um tema escolhido, só ele aparece) -->
     <div class="av-temas">
+      {% if moderador %}
+        <a class="av-tema__titulo eq-aba-ocultos" href="{% url 'dashboard:dashboard_social' %}?aba=ocultos">Ocultos ({{ total_ocultos }})</a>
+      {% endif %}
       {% for t in temas %}
         {% if not tema_atual or t.codigo == tema_atual %}
           <article class="av-tema{% if t.codigo == tema_atual %} av-tema--ativo{% endif %}">
@@ -68,7 +109,7 @@
         <div class="av-itens">
           {% for relato in relatos %}
             <a class="av-item" href="{% url 'dashboard:detalhe_relato' relato.id %}">
-              <span class="av-item__autor">{% if relato.eh_anonimo %}Anônimo{% else %}Identificado{% endif %}</span>
+              <span class="av-item__autor">{% nome_exibido relato %}</span>
               <span class="av-item__texto">{{ relato.mensagem|truncatechars:70 }}</span>
               <span class="av-item__seta" aria-hidden="true">→</span>
             </a>
@@ -78,14 +119,9 @@
         </div>
       </div>
     </div>
-
-    <!-- Botão de nova avaliação -->
-    <div class="fm-nova" style="margin-left:auto;">
-      <button type="button" class="fm-mais" style="zoom:1.6" onclick="location.href='{% url 'dashboard:adicionar_avaliacao' %}'">
-        <span class="fm-mais__sinal">+</span>
-        <span class="fm-mais__texto">Adicione uma nova avaliação</span>
-      </button>
-    </div>
   </section>
 </div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+<script src="{% static 'js/graficos.js' %}" defer></script>
 {% endblock %}
